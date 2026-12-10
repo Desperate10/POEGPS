@@ -37,6 +37,66 @@ class LineOrderingTest {
     }
 
     @Test
+    fun `a line GIS draws in pieces under its name loads whole`() {
+        // PO-F-05-L0008: 9-17, 18а-32 and 33-77 drawn apart (a cable between 32 and 33), the longest last,
+        // the middle one drawn backwards, plus a stub off the line
+        val p5 = pole("5", 5); val p6 = pole("6", 6); val p7 = pole("7", 7); val p8 = pole("8", 8); val p9 = pole("9", 9)
+        val shapes = listOf(
+            GisShape("Л-1", listOf(at(p1), at(p2))),
+            GisShape("Л-1", listOf(at(p5), at(p4), at(p3))),
+            GisShape("Л-1", listOf(50.2 to 34.2, 50.2 to 34.2)),
+            GisShape("Л-1", listOf(at(p6), at(p7), at(p8), at(p9))),
+        )
+        val result = LineOrdering.order("Л-1", listOf(p8, p3, p1, p9, p6, p5, p2, p4, p7), shapes)
+        assertTrue(result.fromShape)
+        assertEquals(listOf("1", "2", "3", "4", "5", "6", "7", "8", "9"), result.poles.map { it.name })
+    }
+
+    @Test
+    fun `pieces join on also when the drawings are named unlike the line`() {
+        // PO-F-05-L0008 again: the drawings say "ПЛ-10 кВ …", the line "ПЛ-10кВ …"
+        val p5 = pole("5", 5)
+        val shapes = listOf(
+            GisShape("ПЛ-10 кВ Л-1", listOf(at(p1), at(p2))),
+            GisShape("ПЛ-10 кВ Л-1", listOf(at(p3), at(p4), at(p5))),
+            GisShape("Відп. від оп. 3 до оп. 1", listOf(at(p3), at(t1), at(t2))),
+        )
+        val result = LineOrdering.order("ПЛ-10кВ Л-1", listOf(p5, t1, p1, p3, t2, p2, p4), shapes)
+        assertTrue(result.fromShape)
+        assertEquals(listOf(p1, p2, p3, p4, p5), result.poles)
+    }
+
+    @Test
+    fun `a piece hanging from the middle of the line is not joined on`() {
+        // drawn under the line's name but off pole 2: joined to an end it would draw a span 4 → t1
+        val shapes = listOf(
+            GisShape("Л-1", listOf(at(p1), at(p2), at(p3), at(p4))),
+            GisShape("Л-1", listOf(at(pole("x", 2, east = 1)), at(pole("y", 2, east = 2)))),
+        )
+        val x = pole("x", 2, east = 1); val y = pole("y", 2, east = 2)
+        assertEquals(listOf(p1, p2, p3, p4), LineOrdering.order("Л-1", listOf(p1, p2, p3, p4, x, y), shapes).poles)
+    }
+
+    @Test
+    fun `a tap's pieces are not joined`() {
+        val tap = "Відп. від оп. 1 до оп. 2"
+        val shapes = listOf(
+            GisShape(tap, listOf(at(p1), at(p2), at(p3))),
+            GisShape(tap, listOf(at(p4), at(pole("5", 5)))),
+        )
+        assertEquals(listOf(p1, p2, p3), LineOrdering.order(tap, listOf(p1, p2, p3, p4, pole("5", 5)), shapes).poles)
+    }
+
+    @Test
+    fun `a piece that only repeats poles of the line adds nothing`() {
+        val shapes = listOf(
+            GisShape("Л-1", listOf(at(p1), at(p2), at(p3), at(p4))),
+            GisShape("Л-1", listOf(at(p2), at(p3))),
+        )
+        assertEquals(listOf(p1, p2, p3, p4), LineOrdering.order("Л-1", listOf(p1, p2, p3, p4), shapes).poles)
+    }
+
+    @Test
     fun `vertices drawn a little off the poles still match`() {
         val shapes = listOf(GisShape("Л-1", listOf(at(p1, 1.5), at(p2, -2.0), at(p3, 2.5))))
         assertEquals(listOf("1", "2", "3"), LineOrdering.order("Л-1", listOf(p1, p2, p3), shapes).poles.map { it.name })
